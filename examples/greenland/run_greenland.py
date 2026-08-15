@@ -33,13 +33,15 @@ from scipy.ndimage import gaussian_filter
 
 from pyicesheet import ModelConfig
 from pyicesheet.grid import solve_surface_grid
-from pyicesheet.io.raster import read_netcdf_downsampled, fill_invalid
+from pyicesheet.io.raster import (read_netcdf_downsampled, read_netcdf_coarsened,
+                                  fill_invalid)
 from pyicesheet.io.vector import read_polygon, read_polygons, rasterize_polygons
 
 from _paths import BED, SHEAR_STRESS, MARGIN
 
 
-def build_fields(bed_path, ss_path, factor, tau_sigma=1.5, bed_sigma=1.0):
+def build_fields(bed_path, ss_path, factor, tau_sigma=1.5, bed_sigma=1.0,
+                 reduce="stride"):
     """Load bed, observed surface, and shear stress onto a common grid.
 
     Returns ``(xb, yb, bed, tau, obs)`` in the native BedMachine orientation
@@ -47,10 +49,18 @@ def build_fields(bed_path, ss_path, factor, tau_sigma=1.5, bed_sigma=1.0):
     and bed is applied here as an explicit upstream operator; the observed surface
     is passed through unsmoothed (it is only a comparison / calibration
     reference). ``main`` feeds the ascending-y flip of these to the grid solver.
+
+    ``reduce`` chooses how the 150 m bed/surface are brought to the coarse grid:
+    ``"stride"`` point-samples every ``factor`` cells (fast; fine for a quick
+    reconstruction), ``"mean"`` area-averages ``factor x factor`` blocks (the
+    physically correct reduction — a coarse cell is the mean of the fine cells it
+    covers — for fair coarse-vs-observed statistics and calibration; costs a full
+    read of the multi-GB DEM).
     """
-    xb, yb, bed = read_netcdf_downsampled(bed_path, "bed", factor=factor)
+    read = read_netcdf_coarsened if reduce == "mean" else read_netcdf_downsampled
+    xb, yb, bed = read(bed_path, "bed", factor=factor)
     bed = fill_invalid(bed, method="nearest")
-    _, _, obs = read_netcdf_downsampled(bed_path, "surface", factor=factor)
+    _, _, obs = read(bed_path, "surface", factor=factor)
     obs = fill_invalid(obs, method="nearest")
 
     ss = read_polygons(ss_path)
@@ -70,6 +80,11 @@ def main():
     ap.add_argument("--margin", default=MARGIN, help="ice-margin polygon (vector)")
     ap.add_argument("--resolution-factor", type=int, default=33,
                     help="downsample factor from the 150 m bed (33 ~ 5 km)")
+    ap.add_argument("--reduce", choices=("stride", "mean"), default="stride",
+                    help="how to bring the 150 m bed/surface to the coarse grid: "
+                         "'stride' (fast point-sample) or 'mean' (area-average, "
+                         "correct for coarse-vs-observed stats / calibration; "
+                         "costs a full read of the DEM)")
     ap.add_argument("--simplify", type=float, default=None,
                     help="margin simplification tolerance [m]; default one grid "
                          "cell. Greenland's mapped margin has ~35k fjord-scale "
@@ -86,7 +101,7 @@ def main():
 
     xb, yb, bed, tau, obs = build_fields(
         args.bed, args.shear_stress, args.resolution_factor,
-        args.tau_sigma, args.bed_sigma)
+        args.tau_sigma, args.bed_sigma, reduce=args.reduce)
     dx = abs(xb[1] - xb[0])
 
     if args.save_fields:
