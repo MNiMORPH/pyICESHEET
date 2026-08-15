@@ -1,0 +1,27 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}        # login shell so the conda env is activated
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up the conda environment
+        uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-file: environment.yml
+          cache-environment: true
+
+      - name: Install pyICESHEET
+        run: pip install -e . --no-deps
+
+      - name: Run tests
+        run: pytest -q

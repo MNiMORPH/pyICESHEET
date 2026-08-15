@@ -1,5 +1,7 @@
 # pyICESHEET
 
+[![tests](https://github.com/MNiMORPH/pyICESHEET/actions/workflows/ci.yml/badge.svg)](https://github.com/MNiMORPH/pyICESHEET/actions/workflows/ci.yml)
+
 A Pythonic, GIS-enabled port of **ICESHEET** — a program to reconstruct the
 equilibrium surface of a perfectly-plastic ice sheet from a **basal shear-stress
 field** and a **mapped ice margin**, with no assumptions about climate or mass
