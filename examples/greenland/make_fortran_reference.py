@@ -82,13 +82,17 @@ def main():
     if args.recon and Path(args.recon).exists():
         from scipy.interpolate import griddata
         rec = np.load(args.recon)
-        # Compare at Fortran points: interpolate pyICESHEET surface there.
-        py_at = griddata((rec["x"], rec["y"]), rec["elevation"], (fx, fy),
-                         method="linear")
+        # Grid reconstruction (grid solver): x, y are 1-D cell centres and
+        # elevation is 2-D (NaN outside the ice). Compare at the Fortran points by
+        # interpolating pyICESHEET's finite cells there.
+        XX, YY = np.meshgrid(rec["x"], rec["y"])
+        S = rec["elevation"]
+        fin = np.isfinite(S)
+        py_at = griddata((XX[fin], YY[fin]), S[fin], (fx, fy), method="linear")
         good = np.isfinite(py_at)
         resid = fE[good] - py_at[good]
-        print(f"pyICESHEET: {len(rec['x'])} points, max surface "
-              f"{rec['elevation'].max():.0f} m")
+        print(f"pyICESHEET: {int(fin.sum())} ice cells, max surface "
+              f"{np.nanmax(S):.0f} m")
         print(f"Fortran - pyICESHEET (n={good.sum()} common-support points):")
         print(f"  mean {resid.mean():+.0f} m   RMS {np.sqrt((resid**2).mean()):.0f} m"
               f"   median|.| {np.median(np.abs(resid)):.0f} m")
