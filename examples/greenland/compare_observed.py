@@ -30,18 +30,21 @@ def main():
     ap.add_argument("--figure", default=None)
     args = ap.parse_args()
 
+    # Grid reconstruction: x, y are 1-D cell centres, elevation is 2-D (NaN off ice).
     r = np.load(args.recon)
     rx, ry, rE = r["x"], r["y"], r["elevation"]
+    XX, YY = np.meshgrid(rx, ry)
 
     xs, ys, obs = read_netcdf_downsampled(args.bed, "surface", factor=args.factor)
     obs_f = RasterField.from_arrays(xs, ys, fill_invalid(obs, "nearest"))
-    obs_at = np.asarray(obs_f.value(rx, ry), dtype=float)
+    obs_grid = np.asarray(obs_f.value(XX, YY), dtype=float)
 
-    valid = obs_at > 1.0
-    resid = rE[valid] - obs_at[valid]
-    print(f"reconstruction: {len(rE)} samples, max surface {rE.max():.0f} m")
-    print(f"observed max surface: {obs_at.max():.0f} m")
-    print(f"residual (recon - observed) over ice, n={valid.sum()}:")
+    ice = np.isfinite(rE)
+    valid = ice & (obs_grid > 1.0)
+    resid = rE[valid] - obs_grid[valid]
+    print(f"reconstruction: {int(ice.sum())} ice cells, max surface {np.nanmax(rE):.0f} m")
+    print(f"observed max surface (over recon ice): {obs_grid[ice].max():.0f} m")
+    print(f"residual (recon - observed) over ice, n={int(valid.sum())}:")
     print(f"  mean {resid.mean():+.0f} m   RMS {np.sqrt((resid**2).mean()):.0f} m")
     print(f"  median|.| {np.median(np.abs(resid)):.0f} m   "
           f"p90|.| {np.percentile(np.abs(resid), 90):.0f} m")
@@ -50,14 +53,16 @@ def main():
         import matplotlib
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
+        extent = [rx.min(), rx.max(), ry.min(), ry.max()]
+        diff = np.where(valid, rE - obs_grid, np.nan)
         fig, ax = plt.subplots(1, 2, figsize=(11, 6))
-        sc = ax[0].scatter(rx, ry, c=rE, s=4, cmap="viridis")
+        im = ax[0].imshow(rE, origin="lower", extent=extent, cmap="viridis")
         ax[0].set_title("pyICESHEET reconstructed surface [m]")
-        ax[0].set_aspect("equal"); plt.colorbar(sc, ax=ax[0], shrink=0.6)
-        sc2 = ax[1].scatter(rx[valid], ry[valid], c=resid, s=4, cmap="RdBu_r",
-                            vmin=-800, vmax=800)
+        ax[0].set_aspect("equal"); plt.colorbar(im, ax=ax[0], shrink=0.6)
+        im2 = ax[1].imshow(diff, origin="lower", extent=extent, cmap="RdBu_r",
+                           vmin=-800, vmax=800)
         ax[1].set_title("recon - observed [m]")
-        ax[1].set_aspect("equal"); plt.colorbar(sc2, ax=ax[1], shrink=0.6)
+        ax[1].set_aspect("equal"); plt.colorbar(im2, ax=ax[1], shrink=0.6)
         fig.tight_layout()
         fig.savefig(args.figure, dpi=120)
         print(f"wrote {args.figure}")
