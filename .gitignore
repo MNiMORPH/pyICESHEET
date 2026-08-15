@@ -38,3 +38,4 @@ scratch/
 contours*.txt
 oversample_points.txt
 *.out
+*.npz
