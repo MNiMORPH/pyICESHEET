@@ -7,27 +7,20 @@
 # README.md): the BedMachine bed DEM is downloaded separately; the margin and
 # shear-stress vectors come from the ICESHEET repo.
 
-method: grid
+solver: grid
+
+grid:
+  resolution: 5000      # metres; snaps to 4950 (33 x 150 m native)
 
 inputs:
-  bed:
+  bed_elevation:
     path: /home/awickert/Downloads/BedMachineGreenland-v6.nc
-    var: bed
-    factor: 33            # ~5 km (downsample from the 150 m DEM)
-    reduce: mean          # area-average (stride is faster but biases stats)
-    smooth_sigma: 1.0
-  tau:
-    polygons: /home/awickert/models/icesheet/Greenland_final/shear_stress/qgis/shear_stress.shp
+    variable: bed
+  basal_shear_stress:
+    path: /home/awickert/models/icesheet/Greenland_final/shear_stress/qgis/shear_stress.shp
     attribute: shear_stre
-    smooth_sigma: 1.5
-  margin:
+  ice_margin:
     path: /home/awickert/models/icesheet/Greenland_final/shear_stress/qgis/outline5.shp
-    simplify: 5000
-
-config:                   # GridConfig fields
-  min_thickness: 1.0
-  min_elevation: 0.0
-  tol: 0.01
 
 output:
   path: greenland_recon.tif

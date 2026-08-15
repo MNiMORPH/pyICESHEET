@@ -17,38 +17,37 @@ def _fields():
     bed = RasterField(x, y, np.zeros_like(XX))
     tau = RasterField(x, y, np.full_like(XX, 1.0e5))
     margin = Point(0.0, 0.0).buffer(2.0e5, quad_segs=64)
-    return bed, tau, margin
+    return {"bed_elevation": bed, "basal_shear_stress": tau, "ice_margin": margin}
 
 
 def test_run_grid_is_the_default():
-    bed, tau, margin = _fields()
-    surf = run({"inputs": {"bed": bed, "tau": tau, "margin": margin},
-                "config": {"min_thickness": 1.0}})
+    surf = run({"inputs": _fields()})
     assert isinstance(surf, GridSurface)
     assert np.nanmax(surf.thickness) > 1500.0
 
 
-def test_run_flowline_method():
-    bed, tau, margin = _fields()
-    surf = run({"method": "flowline",
-                "inputs": {"bed": bed, "tau": tau, "margin": margin},
-                "config": {"spacing": 15000.0, "elevation_interval": 200.0,
-                           "max_elevation": 5000.0}})
+def test_run_solver_block_tunes_config():
+    surf = run({"solver": {"name": "grid", "min_thickness": 1.0, "tol": 0.05},
+                "inputs": _fields()})
+    assert isinstance(surf, GridSurface)
+
+
+def test_run_flowline_solver():
+    surf = run({"solver": {"name": "flowline", "spacing": 15000.0,
+                           "elevation_interval": 200.0, "max_elevation": 5000.0},
+                "inputs": _fields()})
     assert isinstance(surf, IceSurface)
     assert np.nanmax(surf.thickness) > 1500.0
 
 
-def test_run_unknown_method_raises():
-    bed, tau, margin = _fields()
+def test_run_unknown_solver_raises():
     with pytest.raises(ValueError):
-        run({"method": "bogus", "inputs": {"bed": bed, "tau": tau, "margin": margin}})
+        run({"solver": "bogus", "inputs": _fields()})
 
 
 def test_run_writes_npz_grid(tmp_path):
-    bed, tau, margin = _fields()
     out = tmp_path / "recon.npz"
-    run({"inputs": {"bed": bed, "tau": tau, "margin": margin},
-         "output": {"path": str(out)}})
+    run({"inputs": _fields(), "output": {"path": str(out)}})
     d = np.load(out)
     assert {"x", "y", "elevation", "thickness", "bed"} <= set(d.files)
     assert d["elevation"].ndim == 2
@@ -57,9 +56,9 @@ def test_run_writes_npz_grid(tmp_path):
 def test_load_config_yaml(tmp_path):
     pytest.importorskip("yaml")
     p = tmp_path / "c.yml"
-    p.write_text("method: grid\ninputs: {}\n")
+    p.write_text("solver: grid\ninputs: {}\n")
     cfg = load_config(str(p))
-    assert cfg["method"] == "grid"
+    assert cfg["solver"] == "grid"
 
 
 def test_tau_from_polygons_orientation(tmp_path):
@@ -81,7 +80,8 @@ def test_tau_from_polygons_orientation(tmp_path):
     gpd.GeoDataFrame({"value": [2.0e5, 1.0e5]},
                      geometry=[north, south]).to_file(shp)
 
-    tau = _tau_field({"polygons": str(shp), "attribute": "value"}, bed)
+    tau = _tau_field({"path": str(shp), "attribute": "value", "smooth_length": 0},
+                     bed, resolution=1.0e4)
     # RasterField is ascending-y: row 0 = south (y<0), last row = north (y>0).
     assert tau.values[-1, 40] == pytest.approx(2.0e5)   # north half
     assert tau.values[0, 40] == pytest.approx(1.0e5)    # south half
