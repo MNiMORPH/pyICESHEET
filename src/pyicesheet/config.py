@@ -29,8 +29,10 @@ class ModelConfig:
     min_thickness : float
         Nominal ice thickness assigned at the margin (m).
     min_elevation : float
-        Bed elevation (m) below which the margin is treated as marine and seeded
-        at a near-flotation surface. Default 0 (sea level).
+        Intended: bed elevation (m) below which the margin is treated as marine and
+        seeded at a near-flotation surface (Gowan's ``minimum_elevation``).
+        Currently **unwired** — flotation uses a hardcoded sea level of 0 m; this
+        field is the anchor for restoring/generalizing that (issue #1).
     constants : PhysicalConstants
     """
 

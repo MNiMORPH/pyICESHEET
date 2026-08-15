@@ -227,8 +227,9 @@ def solve_surface_grid(x, y, bed, tau, margin, config=None,
     margin : shapely Polygon or MultiPolygon
         Ice margin; cells inside are solved, cells outside are masked.
     config : GridConfig, optional
-        Uses ``min_thickness``, ``min_elevation`` (marine flotation), and ``tol``
-        (fast-sweeping convergence tolerance).
+        Uses ``min_thickness`` (margin/edge thickness) and ``tol`` (fast-sweeping
+        convergence tolerance). Marine flotation currently uses a hardcoded sea
+        level of 0 m, not ``min_elevation`` (see issue #1).
 
     Returns
     -------
