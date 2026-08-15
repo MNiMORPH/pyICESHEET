@@ -34,21 +34,35 @@ only a small fraction of the code is physics; the bulk is computational geometry
 detecting where inward-marching flowlines cross and where contours pinch off ice
 domes. Modern geometry libraries (Shapely/GEOS) and a clean object model replace
 that machinery, and native raster/vector I/O makes the model usable directly
-inside a GIS. The intended endpoint is a smooth [GRASS GIS](https://grass.osgeo.org/)
-integration.
+inside a GIS. pyICESHEET goes a step further: its **default solver reformulates
+the problem on the grid** (an eikonal solve), so the flowline-crossing geometry is
+not tracked at all — ice divides emerge by construction, and a Greenland
+reconstruction takes about a second. The intended endpoint is a smooth
+[GRASS GIS](https://grass.osgeo.org/) integration.
 
 Design and rationale:
 [`docs/design-note-02`](docs/design-note-02-architecture.md).
 
-## How it works (one paragraph)
+## How it works
 
-The mapped margin is the zero-thickness contour. Flowlines are integrated inward
-from the margin, raising the surface according to the perfectly-plastic slope
-relation until the next elevation contour is reached; the process recurses inward
-until the ice sheet closes. Where flowlines converge, ice **divides** form; where
-contours pinch, **domes and saddles** separate. pyICESHEET keeps Gowan's flowline
-physics (the Fisher slope equations, integrated with adaptive Runge–Kutta) and
-delegates the divide/dome topology to GEOS.
+pyICESHEET solves the same stress balance two ways, and the **grid solver is the
+default**:
+
+- **Grid (Eulerian) solver** — the default (`GridModel`). It solves the balance
+  directly on the raster as a stationary eikonal equation, marched inward from the
+  margin. Because the surface is single-valued on the grid, ice **divides form
+  automatically** where fronts meet: there is nothing to track and nothing to
+  clip. It is fast (~1 s for Greenland), raster-in / raster-out, and the path the
+  GRASS addon targets. See
+  [`docs/design-note-05`](docs/design-note-05-planA-vs-planB.md).
+- **Flowline (Lagrangian) solver** — the faithful port of Gowan's ICESHEET, kept
+  as the reference (`FlowlineModel`). The mapped margin is the zero-thickness
+  contour; flowlines are integrated inward from it, raising the surface according
+  to the perfectly-plastic slope relation until the next elevation contour is
+  reached, recursing inward until the ice sheet closes. Where flowlines converge,
+  ice **divides** form; where contours pinch, **domes and saddles** separate. It
+  keeps Gowan's flowline physics (the Fisher slope equations, integrated with
+  adaptive Runge–Kutta) and delegates the divide/dome topology to GEOS.
 
 ## Inputs
 
@@ -79,6 +93,26 @@ conda env create -f environment.yml
 conda activate pyicesheet
 pip install -e . --no-deps
 ```
+
+## Usage
+
+Reconstruct from a declarative config file:
+
+```bash
+python -m pyicesheet config.yml
+```
+
+or from Python:
+
+```python
+from pyicesheet import GridModel, GridConfig      # bed, tau are RasterField;
+surf = GridModel(bed, tau, margin, GridConfig()).solve()   # margin, a shapely polygon
+```
+
+See [`examples/greenland`](examples/greenland) for a worked example — a
+[`greenland.yml`](examples/greenland/greenland.yml) config and the scripts behind
+it — and [`docs/design-note-06`](docs/design-note-06-reconstruction-system.md) for
+how the forward solver fits into a larger calibration / reconstruction system.
 
 ## License
 
