@@ -91,8 +91,7 @@ def main():
 
     try:
         import grass.script.array as garray
-        from pyicesheet import ModelConfig
-        from pyicesheet.grid import solve_surface_grid
+        from pyicesheet import GridConfig, GridModel, RasterField
     except ImportError as exc:
         gs.fatal(
             "pyICESHEET (and its dependencies) must be installed in the Python "
@@ -113,12 +112,13 @@ def main():
         tau_arr = np.where(np.isnan(tau_arr), np.nanmedian(tau_arr), tau_arr)
 
     margin = _read_margin_polygon(options["margin"])
-    cfg = ModelConfig(min_thickness=float(options["min_thickness"]))
+    cfg = GridConfig(min_thickness=float(options["min_thickness"]))
 
     gs.message("Running pyICESHEET reconstruction (grid eikonal solver)...")
-    # The grid solver expects ascending y; the region arrays are north-first.
-    surf = solve_surface_grid(x, y[::-1], bed_arr[::-1, :], tau_arr[::-1, :],
-                              margin, cfg)
+    # RasterField.from_arrays flips the region's north-first arrays to ascending y.
+    bed_f = RasterField.from_arrays(x, y, bed_arr)
+    tau_f = RasterField.from_arrays(x, y, tau_arr)
+    surf = GridModel(bed_f, tau_f, margin, cfg).solve()
     gs.message(f"Reconstruction: {surf.iterations} sweeps, "
                f"max surface {np.nanmax(surf.surface):.0f} m")
 

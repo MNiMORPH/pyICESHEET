@@ -79,3 +79,19 @@ def test_grid_surface_above_bed_and_masked_outside():
     assert np.all(res.surface[ice] >= res.bed[ice])     # surface at/above bed
     assert np.any(~ice)                                 # cells outside are masked
     assert np.nanmax(res.thickness) > 1500.0
+
+
+def test_gridmodel_class_matches_the_function():
+    """GridModel (RasterField in) wraps solve_surface_grid (arrays in) exactly."""
+    from pyicesheet import RasterField, GridModel
+
+    tau, R, h = 1.0e5, 2.0e5, 5000.0
+    x = np.arange(-2.6e5, 2.6e5, h)
+    y = np.arange(-2.6e5, 2.6e5, h)
+    bed, tauA = _flat_fields(x, y, tau)
+    margin = Point(0, 0).buffer(R, quad_segs=256)
+
+    S_fn = solve_surface_grid(x, y, bed, tauA, margin).surface
+    S_cls = GridModel(RasterField.from_arrays(x, y, bed),
+                      RasterField.from_arrays(x, y, tauA), margin).solve().surface
+    assert np.allclose(S_fn, S_cls, equal_nan=True)

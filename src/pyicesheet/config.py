@@ -1,4 +1,15 @@
-"""Model configuration."""
+"""Model configuration.
+
+pyICESHEET has two solvers, and each takes its own configuration, sharing a small
+base of physical / boundary parameters:
+
+* :class:`GridConfig` — the Eulerian grid (eikonal) solver, **the default path**.
+* :class:`FlowlineConfig` — the Lagrangian flowline solver, the faithful port of
+  Gowan's ICESHEET (the reference implementation).
+
+:class:`ModelConfig` is their shared base (the thickness/elevation floors and the
+physical constants).
+"""
 
 from __future__ import annotations
 
@@ -6,12 +17,45 @@ from dataclasses import dataclass, field
 
 from .constants import DEFAULT_CONSTANTS, PhysicalConstants
 
-__all__ = ["ModelConfig"]
+__all__ = ["ModelConfig", "GridConfig", "FlowlineConfig"]
 
 
 @dataclass
 class ModelConfig:
-    """Parameters controlling a pyICESHEET reconstruction.
+    """Parameters common to both solvers.
+
+    Attributes
+    ----------
+    min_thickness : float
+        Nominal ice thickness assigned at the margin (m).
+    min_elevation : float
+        Bed elevation (m) below which the margin is treated as marine and seeded
+        at a near-flotation surface. Default 0 (sea level).
+    constants : PhysicalConstants
+    """
+
+    min_thickness: float = 1.0
+    min_elevation: float = 0.0
+    constants: PhysicalConstants = field(default=DEFAULT_CONSTANTS)
+
+
+@dataclass
+class GridConfig(ModelConfig):
+    """Configuration for the grid (eikonal) solver — the default path.
+
+    Attributes
+    ----------
+    tol : float
+        Fast-sweeping convergence tolerance: the solve stops when the largest
+        surface change over a sweep falls below this (m).
+    """
+
+    tol: float = 1e-2
+
+
+@dataclass
+class FlowlineConfig(ModelConfig):
+    """Configuration for the flowline (Lagrangian) solver — Gowan's ICESHEET port.
 
     Attributes
     ----------
@@ -20,11 +64,6 @@ class ModelConfig:
         original ICESHEET ``minimum_spacing``.
     elevation_interval : float
         Elevation increment between successive contours (m).
-    min_thickness : float
-        Nominal ice thickness assigned at the margin (m).
-    min_elevation : float
-        Bed elevation (m) below which the margin is treated as marine and seeded
-        at a near-flotation surface. Default 0 (sea level).
     max_elevation : float
         Stop marching once contours exceed this surface elevation (m).
     require_inside : bool
@@ -54,13 +93,10 @@ class ModelConfig:
         takes the outer envelope of a crossed front, over-enclosing area beyond
         the divide (a spurious summit plateau); this trims it. See
         ContourManager and docs/design-note-04.
-    constants : PhysicalConstants
     """
 
     spacing: float = 5000.0
     elevation_interval: float = 100.0
-    min_thickness: float = 1.0
-    min_elevation: float = 0.0
     max_elevation: float = 5000.0
     require_inside: bool = True
     survivor_rule: str = "geos"
@@ -71,4 +107,3 @@ class ModelConfig:
     spacing_growth: float = 0.5
     spacing_cap_factor: float = 8.0
     clip_convergence: bool = True
-    constants: PhysicalConstants = field(default=DEFAULT_CONSTANTS)

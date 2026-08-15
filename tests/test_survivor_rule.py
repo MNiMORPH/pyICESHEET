@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from shapely.geometry import Point
 
-from pyicesheet import RasterField, IceSheetModel, ModelConfig
+from pyicesheet import RasterField, FlowlineModel, FlowlineConfig
 from pyicesheet.contour import ContourManager
 from pyicesheet.flowline import FlowlineIntegrator
 
@@ -23,9 +23,9 @@ def _radial(rule):
     bed = RasterField(x, y, np.zeros_like(XX))
     tau = RasterField(x, y, np.full_like(XX, 1.0e5))
     margin = Point(0.0, 0.0).buffer(2.0e5, quad_segs=48)
-    cfg = ModelConfig(spacing=15000.0, elevation_interval=200.0,
+    cfg = FlowlineConfig(spacing=15000.0, elevation_interval=200.0,
                       max_elevation=5000.0, survivor_rule=rule)
-    return IceSheetModel(bed, tau, margin, cfg).solve()
+    return FlowlineModel(bed, tau, margin, cfg).solve()
 
 
 def test_distance_rule_runs_and_is_valid():

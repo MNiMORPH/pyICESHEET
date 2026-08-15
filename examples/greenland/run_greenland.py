@@ -31,8 +31,7 @@ import time
 import numpy as np
 from scipy.ndimage import gaussian_filter
 
-from pyicesheet import ModelConfig
-from pyicesheet.grid import solve_surface_grid
+from pyicesheet import GridConfig, GridModel, RasterField
 from pyicesheet.io.raster import (read_netcdf_downsampled, read_netcdf_coarsened,
                                   fill_invalid)
 from pyicesheet.io.vector import read_polygon, read_polygons, rasterize_polygons
@@ -118,16 +117,15 @@ def main():
         print(f"margin simplified: {v0} -> {len(margin.exterior.coords)} vertices "
               f"(tol {tol:.0f} m)")
 
-    # The grid solver wants ascending y; flip the native north-first arrays.
-    y = yb[::-1]
-    bed_a = bed[::-1, :]
-    tau_a = tau[::-1, :]
+    # RasterField.from_arrays flips the native north-first arrays to ascending y.
+    bed_f = RasterField.from_arrays(xb, yb, bed)
+    tau_f = RasterField.from_arrays(xb, yb, tau)
 
-    cfg = ModelConfig(min_thickness=args.min_thickness, min_elevation=0.0)
+    cfg = GridConfig(min_thickness=args.min_thickness, min_elevation=0.0)
     t0 = time.time()
-    surf = solve_surface_grid(xb, y, bed_a, tau_a, margin, cfg)
+    surf = GridModel(bed_f, tau_f, margin, cfg).solve()
     print(f"solve: {time.time() - t0:.2f} s ({surf.iterations} sweeps), "
-          f"grid {bed_a.shape} at {int(dx)} m, "
+          f"grid {bed.shape} at {int(dx)} m, "
           f"max surface {np.nanmax(surf.surface):.0f} m")
 
     np.savez(args.out, x=surf.x, y=surf.y, elevation=surf.surface,

@@ -25,9 +25,9 @@ from __future__ import annotations
 
 import numpy as np
 
-from .config import ModelConfig
+from .config import FlowlineConfig
 from .fields import RasterField
-from .solver import IceSheetModel
+from .solver import FlowlineModel
 
 __all__ = ["IceSheetBMI"]
 
@@ -43,7 +43,7 @@ _VAR_UNITS = {
 
 
 class IceSheetBMI:
-    """Equilibrium (single-shot) BMI wrapper around :class:`IceSheetModel`."""
+    """Equilibrium (single-shot) BMI wrapper around :class:`FlowlineModel`."""
 
     def __init__(self):
         self._model = None
@@ -64,13 +64,13 @@ class IceSheetBMI:
         margin = self._as_margin(cfg["margin"])
         self._resolution = float(cfg.get("output_resolution", cfg.get("spacing", 5000.0)))
 
-        model_cfg = ModelConfig(**{
+        model_cfg = FlowlineConfig(**{
             k: cfg[k] for k in (
                 "spacing", "elevation_interval", "min_thickness", "min_elevation",
                 "max_elevation", "require_inside", "rtol", "atol",
             ) if k in cfg
         })
-        self._model = IceSheetModel(bed, tau, margin, model_cfg)
+        self._model = FlowlineModel(bed, tau, margin, model_cfg)
         self._done = False
 
     def update(self):

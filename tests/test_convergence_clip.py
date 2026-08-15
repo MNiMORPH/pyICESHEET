@@ -16,7 +16,7 @@ fixed by the largest distance-to-margin, and *no* ice may exist above it.
 import numpy as np
 from shapely.geometry import LineString, Point
 
-from pyicesheet import RasterField, IceSheetModel, ModelConfig, physics
+from pyicesheet import RasterField, FlowlineModel, FlowlineConfig, physics
 from pyicesheet.constants import DEFAULT_CONSTANTS as C
 
 TAU = 1.0e5
@@ -40,9 +40,9 @@ def _stadium(half_len, half_width):
 def _solve_stadium(clip, half_len=3.0e5, half_width=1.2e5):
     margin = _stadium(half_len, half_width)
     bed, tau_f = _flat_uniform_fields(5.0e5, 3.0e5)
-    cfg = ModelConfig(spacing=8000.0, elevation_interval=300.0,
+    cfg = FlowlineConfig(spacing=8000.0, elevation_interval=300.0,
                       max_elevation=4000.0, clip_convergence=clip)
-    surf = IceSheetModel(bed, tau_f, margin, cfg).solve()
+    surf = FlowlineModel(bed, tau_f, margin, cfg).solve()
     # Exact eikonal cap: the deepest interior point is half_width from the margin.
     cap = float(physics.nye_thickness(half_width, TAU, C, thickness0=1.0))
     return surf, cap
@@ -83,9 +83,9 @@ def test_clip_leaves_the_radial_cap_unchanged():
     margin = Point(0.0, 0.0).buffer(radius, quad_segs=64)
 
     def solve(clip):
-        cfg = ModelConfig(spacing=10_000.0, elevation_interval=200.0,
+        cfg = FlowlineConfig(spacing=10_000.0, elevation_interval=200.0,
                           max_elevation=5000.0, clip_convergence=clip)
-        return IceSheetModel(bed, tau_f, margin, cfg).solve()
+        return FlowlineModel(bed, tau_f, margin, cfg).solve()
 
     on, off = solve(True), solve(False)
     assert on.x.size == off.x.size

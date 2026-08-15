@@ -36,7 +36,7 @@ import numpy as np
 from . import physics
 from .constants import DEFAULT_CONSTANTS, PhysicalConstants
 
-__all__ = ["GridSurface", "solve_surface_grid"]
+__all__ = ["GridSurface", "GridModel", "solve_surface_grid"]
 
 _INF = 1e30
 
@@ -226,8 +226,9 @@ def solve_surface_grid(x, y, bed, tau, margin, config=None,
         ``(x[i], y[j])``.
     margin : shapely Polygon or MultiPolygon
         Ice margin; cells inside are solved, cells outside are masked.
-    config : ModelConfig, optional
-        Uses ``min_thickness`` and ``min_elevation`` (marine flotation).
+    config : GridConfig, optional
+        Uses ``min_thickness``, ``min_elevation`` (marine flotation), and ``tol``
+        (fast-sweeping convergence tolerance).
 
     Returns
     -------
@@ -236,8 +237,8 @@ def solve_surface_grid(x, y, bed, tau, margin, config=None,
     from rasterio.features import rasterize
     from rasterio.transform import from_origin
 
-    from .config import ModelConfig
-    cfg = config or ModelConfig()
+    from .config import GridConfig
+    cfg = config or GridConfig()
 
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
@@ -273,8 +274,45 @@ def solve_surface_grid(x, y, bed, tau, margin, config=None,
     boundary_S = np.where(band, np.maximum(toe, S_base + cfg.min_thickness), np.nan)
 
     S_td, it = _solve(bed_td, tau_td, inside, boundary, boundary_S, dx,
-                      constants=constants, min_thickness=cfg.min_thickness)
+                      constants=constants, min_thickness=cfg.min_thickness,
+                      tol=getattr(cfg, "tol", 1e-2))
 
     # Return in ascending-y orientation.
     return GridSurface(x=x, y=y, surface=S_td[::-1, :], bed=bed,
                        iterations=it)
+
+
+class GridModel:
+    """Equilibrium perfectly-plastic reconstruction via the grid (eikonal) solver.
+
+    **The default solver**: fast, raster-native, and correct at ice divides by
+    construction (Design Note 05). Symmetric with
+    :class:`~pyicesheet.solver.FlowlineModel` — build it from the fields and call
+    :meth:`solve`.
+
+    Parameters
+    ----------
+    bed, tau : RasterField
+        Bed topography (m) and basal shear stress (Pa) on a common grid; the
+        fields carry their own coordinates. (For a raw-array entry point, use the
+        lower-level :func:`solve_surface_grid`.)
+    margin : shapely Polygon or MultiPolygon
+        The mapped ice margin.
+    config : GridConfig, optional
+    """
+
+    def __init__(self, bed, tau, margin, config=None):
+        from .config import GridConfig
+        if bed.values.shape != tau.values.shape:
+            raise ValueError(
+                f"bed {bed.values.shape} and tau {tau.values.shape} must share a grid")
+        self.bed = bed
+        self.tau = tau
+        self.margin = margin
+        self.config = config or GridConfig()
+
+    def solve(self) -> GridSurface:
+        """Reconstruct the surface; returns a :class:`GridSurface`."""
+        return solve_surface_grid(
+            self.bed.x, self.bed.y, self.bed.values, self.tau.values,
+            self.margin, config=self.config, constants=self.config.constants)

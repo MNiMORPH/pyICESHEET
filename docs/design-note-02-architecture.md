@@ -112,14 +112,15 @@ pyICESHEET/
     margin.py        # IceMargin: polygon(s), resample, inward normals
     flowline.py      # FlowlineIntegrator: adaptive RK, one flowline -> next contour
     contour.py       # ContourManager: the crowding seam (GEOS topology + redistribution)
-    solver.py        # IceSheetModel: inward march; .solve() -> IceSurface
+    solver.py        # FlowlineModel: inward march; .solve() -> IceSurface
+    grid.py          # GridModel (default): eikonal solve; .solve() -> GridSurface
     surface.py       # IceSurface: contour cloud -> raster (elev/thickness) + contour vectors
     io/
       raster.py      # rasterio <-> numpy + affine
       vector.py      # geopandas; rasterize vector tau at fixed resolution
     bmi.py           # IceSheetBMI (bmipy) — external adapter; update() = full solve
   grass/
-    r.icesheet/      # thin addon: GRASS raster/vector <-> numpy/shapely -> IceSheetModel
+    r.icesheet/      # thin addon: GRASS raster/vector <-> numpy/shapely -> GridModel
   tests/
     test_physics_nye.py            # M1: analytic parabola
     test_flotation.py

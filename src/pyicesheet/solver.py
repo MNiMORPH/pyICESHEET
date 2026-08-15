@@ -1,7 +1,7 @@
 """The reconstruction driver: seed the margin, march contours inward.
 
-:class:`IceSheetModel` couples the fields, the flowline integrator, and the
-contour manager. :meth:`IceSheetModel.solve` seeds a starting contour on the ice
+:class:`FlowlineModel` couples the fields, the flowline integrator, and the
+contour manager. :meth:`FlowlineModel.solve` seeds a starting contour on the ice
 margin, then marches contours inward one elevation interval at a time — recursing
 into each lobe produced when a contour splits — accumulating the reconstructed
 surface samples into an :class:`~pyicesheet.surface.IceSurface`.
@@ -13,17 +13,17 @@ import numpy as np
 from shapely.geometry import Polygon, MultiPolygon
 
 from . import physics
-from .config import ModelConfig
+from .config import FlowlineConfig
 from .contour import Contour, ContourManager
 from .fields import RasterField
 from .flowline import FlowlineIntegrator
 from ._geometry import inward_normals, resample_ring
 from .surface import IceSurface
 
-__all__ = ["IceSheetModel"]
+__all__ = ["FlowlineModel"]
 
 
-class IceSheetModel:
+class FlowlineModel:
     """Equilibrium perfectly-plastic ice-sheet reconstruction.
 
     Parameters
@@ -34,15 +34,15 @@ class IceSheetModel:
         Basal shear stress (Pa).
     margin : shapely Polygon or MultiPolygon
         The mapped ice margin (map units, same CRS as the fields).
-    config : ModelConfig, optional
+    config : FlowlineConfig, optional
     """
 
     def __init__(self, bed: RasterField, tau: RasterField, margin,
-                 config: ModelConfig | None = None):
+                 config: FlowlineConfig | None = None):
         self.bed = bed
         self.tau = tau
         self.margin = margin
-        self.config = config or ModelConfig()
+        self.config = config or FlowlineConfig()
         self.constants = self.config.constants
 
         self.integrator = FlowlineIntegrator(

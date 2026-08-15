@@ -10,7 +10,7 @@ two polygons automatically.
 import numpy as np
 from shapely.geometry import Point
 
-from pyicesheet import RasterField, IceSheetModel, ModelConfig
+from pyicesheet import RasterField, FlowlineModel, FlowlineConfig
 from pyicesheet.contour import Contour, ContourManager
 from pyicesheet.flowline import FlowlineIntegrator
 from pyicesheet._geometry import resample_ring, inward_normals
@@ -65,8 +65,8 @@ def test_dumbbell_reconstructs_two_domes():
     """End-to-end: a dumbbell margin gives two spatially-separated ice domes."""
     bed, tau_f = _flat_uniform_fields()
     margin = _dumbbell(radius=1.2e5, half_sep=1.15e5)
-    cfg = ModelConfig(spacing=10_000.0, elevation_interval=200.0, max_elevation=5000.0)
-    surf = IceSheetModel(bed, tau_f, margin, cfg).solve()
+    cfg = FlowlineConfig(spacing=10_000.0, elevation_interval=200.0, max_elevation=5000.0)
+    surf = FlowlineModel(bed, tau_f, margin, cfg).solve()
 
     # Look at the upper part of the reconstruction; it should occur over both
     # lobe centres (x<0 and x>0) and be absent over the neck (x~0).

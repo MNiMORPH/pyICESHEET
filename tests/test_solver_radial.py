@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from shapely.geometry import Point
 
-from pyicesheet import RasterField, IceSheetModel, ModelConfig, physics
+from pyicesheet import RasterField, FlowlineModel, FlowlineConfig, physics
 from pyicesheet.constants import DEFAULT_CONSTANTS as C
 
 
@@ -23,8 +23,8 @@ def _flat_uniform_model(radius=2.0e5, tau=1.0e5, spacing=10_000.0, interval=200.
     bed = RasterField(x, y, np.zeros_like(XX))
     tau_f = RasterField(x, y, np.full_like(XX, tau))
     margin = Point(0.0, 0.0).buffer(radius, quad_segs=64)
-    cfg = ModelConfig(spacing=spacing, elevation_interval=interval, max_elevation=5000.0)
-    return IceSheetModel(bed, tau_f, margin, cfg)
+    cfg = FlowlineConfig(spacing=spacing, elevation_interval=interval, max_elevation=5000.0)
+    return FlowlineModel(bed, tau_f, margin, cfg)
 
 
 def test_radial_dome_matches_nye_profile():

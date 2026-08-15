@@ -24,7 +24,7 @@ from pathlib import Path
 
 import numpy as np
 
-from pyicesheet import RasterField, IceSheetModel, ModelConfig, physics
+from pyicesheet import RasterField, FlowlineModel, FlowlineConfig, physics
 from pyicesheet.constants import DEFAULT_CONSTANTS as C
 from _fortran_io import write_grid, write_grid_params, parse_contours
 from _paths import FORTRAN_ICESHEET
@@ -108,9 +108,9 @@ def main():
     tauF = RasterField.from_arrays(x, y, tau)
     from shapely.geometry import Point
     margin = Point(0, 0).buffer(RADIUS, quad_segs=100)
-    cfg = ModelConfig(spacing=POINT_SPACING, elevation_interval=INTERVAL,
+    cfg = FlowlineConfig(spacing=POINT_SPACING, elevation_interval=INTERVAL,
                       max_elevation=3000.0, rtol=1e-6, atol=1e-3)
-    surf = IceSheetModel(bedF, tauF, margin, cfg).solve()
+    surf = FlowlineModel(bedF, tauF, margin, cfg).solve()
     pr = np.hypot(surf.x, surf.y)
     pint = pr < RADIUS - 2 * SPACING
     presid = surf.elevation[pint] - nye(pr[pint])
