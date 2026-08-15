@@ -1,6 +1,4 @@
-# pyICESHEET run config for Greenland (grid solver).
-#
-# The declarative equivalent of run_greenland.py. Run it with:
+# pyICESHEET run config for Greenland (grid solver) — the canonical way to run it:
 #     python -m pyicesheet greenland.yml
 #
 # Edit the paths for your machine. None of these datasets are redistributed (see
@@ -23,4 +21,5 @@ inputs:
     path: /home/awickert/models/icesheet/Greenland_final/shear_stress/qgis/outline5.shp
 
 output:
-  path: greenland_recon.tif
+  path: greenland_recon.npz     # .npz feeds compare_observed.py / make_fortran_reference.py;
+                                # change to .tif for a GeoTIFF

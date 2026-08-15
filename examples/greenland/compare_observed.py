@@ -19,8 +19,7 @@ import argparse
 import numpy as np
 
 from pyicesheet import RasterField
-from pyicesheet.io.raster import (read_netcdf_downsampled, read_netcdf_coarsened,
-                                  fill_invalid)
+from pyicesheet.io.raster import read_netcdf_coarsened, fill_invalid
 
 from _paths import BED
 
@@ -30,10 +29,6 @@ def main():
     ap.add_argument("--recon", default="greenland_recon.npz")
     ap.add_argument("--bed", default=BED)
     ap.add_argument("--factor", type=int, default=33)
-    ap.add_argument("--reduce", choices=("stride", "mean"), default="stride",
-                    help="reduce the 150 m observed surface by point-sampling "
-                         "('stride') or area-averaging ('mean'); 'mean' is the "
-                         "fair coarse-vs-observed comparison")
     ap.add_argument("--figure", default=None)
     args = ap.parse_args()
 
@@ -42,8 +37,8 @@ def main():
     rx, ry, rE = r["x"], r["y"], r["elevation"]
     XX, YY = np.meshgrid(rx, ry)
 
-    read = read_netcdf_coarsened if args.reduce == "mean" else read_netcdf_downsampled
-    xs, ys, obs = read(args.bed, "surface", factor=args.factor)
+    # Observed surface, area-averaged to the comparison resolution (never strided).
+    xs, ys, obs = read_netcdf_coarsened(args.bed, "surface", factor=args.factor)
     obs_f = RasterField.from_arrays(xs, ys, fill_invalid(obs, "nearest"))
     obs_grid = np.asarray(obs_f.value(XX, YY), dtype=float)
 

@@ -14,7 +14,9 @@ inputs.
 
 All three share the NSIDC polar-stereographic CRS (EPSG:3413), so the model runs
 in projected metres with no reprojection. The bed DEM is large (2.8 GB) and is
-**not** included in this repository; set `--bed` to your local copy.
+**not** included in this repository; set its path in `greenland.yml` (and the
+scripts read their defaults from `_paths.py`, overridable via the
+`PYICESHEET_BED` / `PYICESHEET_GREENLAND_DIR` environment variables).
 
 The observed modern ice `surface` and `thickness` in the BedMachine file are used
 only as a *secondary sanity reference* — a perfectly-plastic reconstruction is not
@@ -22,15 +24,23 @@ expected to match the real surface exactly.
 
 ## Running
 
+The canonical reconstruction is the config runner; edit the paths in
+[`greenland.yml`](greenland.yml) for your machine first.
+
 ```bash
-# pyICESHEET reconstruction (fast grid solver). --save-fields also writes the
-# conditioned bed/tau/observed-surface that the calibration and Fortran-reference
-# scripts consume, so a single run bootstraps the whole example.
-python run_greenland.py --bed /path/to/BedMachineGreenland-v6.nc \
-    --resolution-factor 33 --save-fields greenland_fields.npz
+# Reconstruction (grid solver) -> greenland_recon.npz  (change the extension for a GeoTIFF)
+python -m pyicesheet greenland.yml
+
+# Conditioned fields (bed, shear stress, observed surface) for the calibration and
+# Fortran-comparison workflows below. Kept separate because the run config does not
+# read the observed surface.
+python build_fields.py --resolution 5000        # -> greenland_fields.npz
 
 # Calibrate the shear stress against the observed surface (scalar + per-class)
 python calibrate_tau.py --fields greenland_fields.npz
+
+# Sanity-check the reconstruction against the observed surface
+python compare_observed.py --recon greenland_recon.npz
 
 # Validate the Fortran binary-grid format on the analytic circular cap first
 python fortran_cap_test.py --icesheet /path/to/icesheet
@@ -44,11 +54,14 @@ python make_fortran_reference.py --fields greenland_fields.npz \
 
 - **Shear-stress smoothing is an explicit upstream step.** The polygons are
   rasterized (piecewise-constant, sharp edges) and then Gaussian-smoothed before
-  the solve, because the flowline integrator differentiates the field. This
-  mirrors the original ICESHEET's reliance on bicubic interpolation of a coarse
-  grid, and keeps smoothing out of the solver (one operator, one task).
-- **Resolution.** `--resolution-factor 33` downsamples the 150 m bed to ~5 km.
-  Coarser factors run faster; finer ones resolve more of the fjord margins.
+  the solve, because the solver samples the field. This mirrors the original
+  ICESHEET's reliance on bicubic interpolation of a coarse grid, and keeps
+  smoothing out of the solver (one operator, one task). The smoothing length
+  defaults to the grid resolution.
+- **Resolution.** `grid.resolution` in `greenland.yml` is in metres (e.g. 5000),
+  snapped to the nearest integer multiple of the 150 m bed (~4950 m). Rasters are
+  area-averaged to that resolution. Coarser runs faster; finer resolves more of
+  the fjord margins.
 
 ## Validation
 
