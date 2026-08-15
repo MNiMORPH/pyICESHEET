@@ -27,6 +27,7 @@ import numpy as np
 from pyicesheet import RasterField, IceSheetModel, ModelConfig, physics
 from pyicesheet.constants import DEFAULT_CONSTANTS as C
 from _fortran_io import write_grid, write_grid_params, parse_contours
+from _paths import FORTRAN_ICESHEET
 
 # Case definition (integer coords/spacing, metres).
 RADIUS = 300_000.0
@@ -68,7 +69,7 @@ def nye(r):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--icesheet", default="/home/awickert/models/icesheet/icesheet")
+    ap.add_argument("--icesheet", default=FORTRAN_ICESHEET)
     ap.add_argument("--workdir", default="cap_ref")
     args = ap.parse_args()
 

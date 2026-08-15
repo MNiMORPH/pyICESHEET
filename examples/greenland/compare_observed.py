@@ -21,11 +21,13 @@ import numpy as np
 from pyicesheet import RasterField
 from pyicesheet.io.raster import read_netcdf_downsampled, fill_invalid
 
+from _paths import BED
+
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--recon", default="greenland_recon.npz")
-    ap.add_argument("--bed", default="/home/awickert/Downloads/BedMachineGreenland-v6.nc")
+    ap.add_argument("--bed", default=BED)
     ap.add_argument("--factor", type=int, default=33)
     ap.add_argument("--figure", default=None)
     args = ap.parse_args()

@@ -29,12 +29,15 @@ from pyicesheet.grid import solve_surface_grid
 from pyicesheet.tau import tau_from_classes
 from pyicesheet.calibrate import SurfaceMisfit, calibrate, calibrate_scalar
 
-SS_DIR = "/home/awickert/models/icesheet/Greenland_final/shear_stress/qgis"
+from _paths import SHEAR_STRESS, MARGIN
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--fields", default="greenland_fields.npz")
+    ap.add_argument("--shear-stress", default=SHEAR_STRESS,
+                    help="shear-stress polygons (proxy substrate classification)")
+    ap.add_argument("--margin", default=MARGIN, help="ice-margin polygon (vector)")
     ap.add_argument("--tau-sigma", type=float, default=1.5)
     args = ap.parse_args()
 
@@ -43,10 +46,10 @@ def main():
     y = d["yb"][::-1].astype(float)
     bed = d["bed"][::-1, :]
     obs = d["surf_obs"][::-1, :]
-    margin = gpd.read_file(f"{SS_DIR}/outline5.shp").geometry.iloc[0]
+    margin = gpd.read_file(args.margin).geometry.iloc[0]
 
     # Substrate class map (proxy): rasterize Gowan's discrete shear-stress polygons.
-    ss = gpd.read_file(f"{SS_DIR}/shear_stress.shp")
+    ss = gpd.read_file(args.shear_stress)
     classes = np.array(sorted(set(ss["shear_stre"].astype(float))))
     h = abs(x[1] - x[0])
     tr = from_origin(x.min() - h / 2, y.max() + h / 2, h, h)

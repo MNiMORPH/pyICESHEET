@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 
 from _fortran_io import write_grid, write_grid_params, parse_contours
+from _paths import MARGIN, FORTRAN_ICESHEET
 
 
 def main():
@@ -30,10 +31,8 @@ def main():
                     help="npz with xb, yb (north-first), bed, tau (row0=north)")
     ap.add_argument("--recon", default="greenland_recon.npz",
                     help="pyICESHEET reconstruction to compare against (optional)")
-    ap.add_argument("--margin",
-                    default="/home/awickert/models/icesheet/Greenland_final/"
-                            "shear_stress/qgis/outline5.shp")
-    ap.add_argument("--icesheet", default="/home/awickert/models/icesheet/icesheet")
+    ap.add_argument("--margin", default=MARGIN)
+    ap.add_argument("--icesheet", default=FORTRAN_ICESHEET)
     ap.add_argument("--spacing", type=float, default=40000.0)
     ap.add_argument("--interval", type=float, default=400.0)
     ap.add_argument("--simplify", type=float, default=15000.0)

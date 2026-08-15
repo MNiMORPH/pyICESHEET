@@ -36,11 +36,10 @@ from pyicesheet.grid import solve_surface_grid
 from pyicesheet.io.raster import read_netcdf_downsampled, fill_invalid
 from pyicesheet.io.vector import read_polygon, read_polygons, rasterize_polygons
 
-DEFAULT_BED = "/home/awickert/Downloads/BedMachineGreenland-v6.nc"
-SS_DIR = "/home/awickert/models/icesheet/Greenland_final/shear_stress/qgis"
+from _paths import BED, SHEAR_STRESS, MARGIN
 
 
-def build_fields(bed_path, factor, tau_sigma=1.5, bed_sigma=1.0):
+def build_fields(bed_path, ss_path, factor, tau_sigma=1.5, bed_sigma=1.0):
     """Load bed, observed surface, and shear stress onto a common grid.
 
     Returns ``(xb, yb, bed, tau, obs)`` in the native BedMachine orientation
@@ -54,7 +53,7 @@ def build_fields(bed_path, factor, tau_sigma=1.5, bed_sigma=1.0):
     _, _, obs = read_netcdf_downsampled(bed_path, "surface", factor=factor)
     obs = fill_invalid(obs, method="nearest")
 
-    ss = read_polygons(f"{SS_DIR}/shear_stress.shp")
+    ss = read_polygons(ss_path)
     tau = rasterize_polygons(ss.geometry, ss["shear_stre"], xb, yb, fill=np.nan)
     tau = fill_invalid(tau, method="nearest")
 
@@ -65,7 +64,10 @@ def build_fields(bed_path, factor, tau_sigma=1.5, bed_sigma=1.0):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--bed", default=DEFAULT_BED)
+    ap.add_argument("--bed", default=BED, help="BedMachine bed DEM (NetCDF)")
+    ap.add_argument("--shear-stress", default=SHEAR_STRESS,
+                    help="basal shear-stress polygons (attribute 'shear_stre', Pa)")
+    ap.add_argument("--margin", default=MARGIN, help="ice-margin polygon (vector)")
     ap.add_argument("--resolution-factor", type=int, default=33,
                     help="downsample factor from the 150 m bed (33 ~ 5 km)")
     ap.add_argument("--simplify", type=float, default=None,
@@ -83,7 +85,8 @@ def main():
     args = ap.parse_args()
 
     xb, yb, bed, tau, obs = build_fields(
-        args.bed, args.resolution_factor, args.tau_sigma, args.bed_sigma)
+        args.bed, args.shear_stress, args.resolution_factor,
+        args.tau_sigma, args.bed_sigma)
     dx = abs(xb[1] - xb[0])
 
     if args.save_fields:
@@ -92,7 +95,7 @@ def main():
         print(f"wrote {args.save_fields} (conditioned fields for "
               f"calibration / Fortran reference)")
 
-    margin = read_polygon(f"{SS_DIR}/outline5.shp")
+    margin = read_polygon(args.margin)
     tol = args.simplify if args.simplify is not None else dx
     if tol > 0:
         v0 = len(margin.exterior.coords)
