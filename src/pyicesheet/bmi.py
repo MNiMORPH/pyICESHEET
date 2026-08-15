@@ -11,25 +11,18 @@ This is a BMI-*shaped* adapter (the lifecycle and the ``get_value`` grid access
 that couplers need). Full ``bmipy.Bmi`` conformance — every ``get_grid_*`` /
 ``get_var_*`` method — is a later, mechanical step.
 
-``initialize`` takes a configuration mapping (or a YAML file path) with:
-
-    bed:     path to a bed raster (NetCDF var via {path, var, factor}) or an
-             in-memory pyicesheet.RasterField
-    tau:     likewise for basal shear stress
-    margin:  path to a polygon vector file, or a shapely geometry
-    ... plus any GridConfig fields (min_thickness, min_elevation, tol)
-
-The output grid is the input field grid — the grid solver is raster-native, so
-there is no sample-cloud-to-raster resampling step.
+``initialize`` takes the same declarative config as :mod:`pyicesheet.run` (a dict
+or a YAML file path) — ``solver`` / ``grid`` / ``inputs`` — so the BMI and the CLI
+speak one language and share one (area-averaging) input path. The output grid is
+the input field grid; the grid solver is raster-native, so there is no
+sample-cloud-to-raster resampling step.
 """
 
 from __future__ import annotations
 
 import numpy as np
 
-from .config import GridConfig
-from .fields import RasterField
-from .grid import GridModel
+from .run import build_model
 
 __all__ = ["IceSheetBMI"]
 
@@ -56,19 +49,8 @@ class IceSheetBMI:
     # -- lifecycle ------------------------------------------------------- #
 
     def initialize(self, config):
-        """Build the model from a config mapping or YAML file path."""
-        cfg = self._load_config(config)
-        bed = self._as_field(cfg["bed"])
-        tau = self._as_field(cfg["tau"])
-        margin = self._as_margin(cfg["margin"])
-
-        model_cfg = GridConfig(**{
-            k: cfg[k] for k in ("min_thickness", "min_elevation", "tol")
-            if k in cfg
-        })
-        self._model = GridModel(bed, tau, margin, model_cfg)
-        # The output grid is the input field grid.
-        self._resolution = abs(float(bed.x[1] - bed.x[0]))
+        """Build the model from a run config (dict or YAML file path)."""
+        self._model, self._resolution, _ = build_model(config)
         self._done = False
 
     def update(self):
@@ -153,29 +135,3 @@ class IceSheetBMI:
         if self._surface is None:
             raise RuntimeError("update() must be called before reading values")
         return np.asarray(getattr(self._surface, _VAR_TO_ATTR[name]), dtype=float)
-
-    @staticmethod
-    def _load_config(config):
-        if isinstance(config, dict):
-            return config
-        import yaml  # optional; only needed for file-based config
-        with open(config) as fh:
-            return yaml.safe_load(fh)
-
-    @staticmethod
-    def _as_field(spec):
-        if isinstance(spec, RasterField):
-            return spec
-        from .io.raster import field_from_netcdf
-        if isinstance(spec, dict):
-            return field_from_netcdf(spec["path"], spec["var"],
-                                     factor=spec.get("factor", 1))
-        raise TypeError("field spec must be a RasterField or {path, var, factor}")
-
-    @staticmethod
-    def _as_margin(spec):
-        from shapely.geometry.base import BaseGeometry
-        if isinstance(spec, BaseGeometry):
-            return spec
-        from .io.vector import read_polygon
-        return read_polygon(spec)

@@ -1,7 +1,7 @@
 """BMI adapter: equilibrium single-shot lifecycle on the radial case.
 
-The BMI wraps the grid solver, so its output is raster-native (the input field
-grid); there is no output-resolution knob.
+The BMI takes the same declarative config as pyicesheet.run and wraps the grid
+solver, so its output is raster-native (the input field grid).
 """
 
 import numpy as np
@@ -20,7 +20,8 @@ def _config():
     bed = RasterField(x, y, np.zeros_like(XX))
     tau = RasterField(x, y, np.full_like(XX, 1.0e5))
     margin = Point(0.0, 0.0).buffer(2.0e5, quad_segs=48)
-    return {"bed": bed, "tau": tau, "margin": margin, "min_thickness": 1.0}
+    return {"inputs": {"bed_elevation": bed, "basal_shear_stress": tau,
+                       "ice_margin": margin}}
 
 
 def test_bmi_lifecycle_and_time_is_degenerate():

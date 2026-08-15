@@ -42,7 +42,7 @@ import numpy as np
 from .config import GridConfig, FlowlineConfig
 from .fields import RasterField
 
-__all__ = ["load_config", "run"]
+__all__ = ["load_config", "build_model", "run"]
 
 
 def load_config(config):
@@ -182,8 +182,12 @@ def _write_output(surface, spec, crs=None):
         raise ValueError(f"unknown output extension: {path!r} (use .tif or .npz)")
 
 
-def run(config):
-    """Build inputs, solve, optionally write output; return the surface."""
+def build_model(config):
+    """Build the (unsolved) solver from a config; return (model, resolution, crs).
+
+    Shared by :func:`run` and the BMI adapter so there is one config vocabulary and
+    one (area-averaging) input path. Call ``.solve()`` on the returned model.
+    """
     cfg = load_config(config)
     name, params = _solver_spec(cfg)
     inputs = cfg["inputs"]
@@ -194,13 +198,20 @@ def run(config):
 
     if name == "grid":
         from .grid import GridModel
-        surface = GridModel(bed, tau, margin, GridConfig(**params)).solve()
+        model = GridModel(bed, tau, margin, GridConfig(**params))
     elif name == "flowline":
         from .solver import FlowlineModel
-        surface = FlowlineModel(bed, tau, margin, FlowlineConfig(**params)).solve()
+        model = FlowlineModel(bed, tau, margin, FlowlineConfig(**params))
     else:
         raise ValueError(f"unknown solver {name!r} (use 'grid' or 'flowline')")
+    return model, resolution, crs
 
+
+def run(config):
+    """Build inputs, solve, optionally write output; return the surface."""
+    cfg = load_config(config)
+    model, _, crs = build_model(cfg)
+    surface = model.solve()
     if "output" in cfg:
         _write_output(surface, cfg["output"], crs)
     return surface

@@ -12,39 +12,13 @@ import warnings
 
 import numpy as np
 
-from ..fields import RasterField
-
 __all__ = [
-    "read_netcdf_downsampled",
     "read_netcdf_coarsened",
     "block_reduce",
     "fill_invalid",
     "grid_transform",
     "write_geotiff",
 ]
-
-
-def read_netcdf_downsampled(path, var, factor=1, x_name="x", y_name="y",
-                            fill_below=-9990.0):
-    """Read a NetCDF variable, strided by ``factor`` for downsampling.
-
-    Returns ``(x, y, values)`` with 1-D coordinate arrays and a 2-D array shaped
-    ``(len(y), len(x))``. Values ``<= fill_below`` are set to NaN (BedMachine
-    uses -9999 as a fill). Reading a coarse stride keeps a multi-GB file
-    tractable and is itself a mild anti-alias smoothing.
-    """
-    import netCDF4
-
-    ds = netCDF4.Dataset(path)
-    try:
-        x = np.asarray(ds[x_name][::factor], dtype=float)
-        y = np.asarray(ds[y_name][::factor], dtype=float)
-        v = np.asarray(ds[var][::factor, ::factor], dtype=float)
-    finally:
-        ds.close()
-    if fill_below is not None:
-        v = np.where(v <= fill_below, np.nan, v)
-    return x, y, v
 
 
 def block_reduce(values, factor, func=np.nanmean):
@@ -54,7 +28,7 @@ def block_reduce(values, factor, func=np.nanmean):
     ``func`` (default :func:`numpy.nanmean`, so ``NaN`` fill cells are ignored and
     an all-``NaN`` block yields ``NaN``). Both axes are trimmed to a whole
     multiple of ``factor``; a partial trailing block is dropped. Unlike strided
-    downsampling (:func:`read_netcdf_downsampled`), this preserves the
+    downsampling (point-sampling every ``factor`` cells), this preserves the
     *area-average* -- a coarse cell is the mean of the fine cells it covers --
     which is the correct reduction when comparing a coarse reconstruction to fine
     observations, or when feeding consistently-reduced fields to the solver across
@@ -83,12 +57,11 @@ def read_netcdf_coarsened(path, var, factor=1, x_name="x", y_name="y",
                           fill_below=-9990.0):
     """Read a NetCDF variable and area-average it to a coarser grid.
 
-    Like :func:`read_netcdf_downsampled`, but block-averages ``factor x factor``
-    cells (ignoring values ``<= fill_below``) instead of striding, so the result
-    is the true area-mean at the coarse resolution rather than a point sample.
-    The variable is read in row-strips of ``factor`` rows to keep memory bounded
-    on multi-GB files. Returns ``(x, y, values)`` with block-centre coordinate
-    arrays and a 2-D array shaped ``(len(y), len(x))``.
+    Block-averages ``factor x factor`` cells (ignoring values ``<= fill_below``),
+    so the result is the true area-mean at the coarse resolution rather than a
+    strided point sample. The variable is read in row-strips of ``factor`` rows to
+    keep memory bounded on multi-GB files. Returns ``(x, y, values)`` with
+    block-centre coordinate arrays and a 2-D array shaped ``(len(y), len(x))``.
     """
     import netCDF4
 
@@ -162,10 +135,3 @@ def write_geotiff(path, grid, x, y, crs=None, nodata=np.nan):
         count=1, dtype="float32", crs=crs, transform=transform, nodata=nodata,
     ) as dst:
         dst.write(grid, 1)
-
-
-def field_from_netcdf(path, var, factor=1, fill="median", **kw):
-    """Convenience: read a NetCDF variable and return a :class:`RasterField`."""
-    x, y, v = read_netcdf_downsampled(path, var, factor=factor, **kw)
-    v = fill_invalid(v, method=fill)
-    return RasterField.from_arrays(x, y, v)
