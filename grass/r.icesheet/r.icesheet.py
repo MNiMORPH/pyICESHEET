@@ -37,27 +37,6 @@
 # % description: Output ice-thickness raster [m]
 # %end
 # %option
-# % key: spacing
-# % type: double
-# % required: no
-# % answer: 5000
-# % description: Along-contour point spacing / flowline seed spacing [m]
-# %end
-# %option
-# % key: interval
-# % type: double
-# % required: no
-# % answer: 100
-# % description: Elevation interval between contours [m]
-# %end
-# %option
-# % key: max_elevation
-# % type: double
-# % required: no
-# % answer: 5000
-# % description: Maximum surface elevation to march to [m]
-# %end
-# %option
 # % key: min_thickness
 # % type: double
 # % required: no
@@ -112,8 +91,8 @@ def main():
 
     try:
         import grass.script.array as garray
-        from scipy.interpolate import griddata
-        from pyicesheet import RasterField, IceSheetModel, ModelConfig
+        from pyicesheet import ModelConfig
+        from pyicesheet.grid import solve_surface_grid
     except ImportError as exc:
         gs.fatal(
             "pyICESHEET (and its dependencies) must be installed in the Python "
@@ -121,9 +100,9 @@ def main():
         )
 
     region = gs.region()
-    x, y = _region_coords(region)
+    x, y = _region_coords(region)          # x ascending, y descending (north-first)
 
-    # Read input rasters as NumPy arrays aligned to the region.
+    # Read input rasters as NumPy arrays aligned to the region (row 0 = north).
     bed_arr = np.asarray(garray.array(mapname=options["bed"]), dtype=float)
     tau_arr = np.asarray(garray.array(mapname=options["shear_stress"]), dtype=float)
     if np.isnan(bed_arr).any():
@@ -133,33 +112,23 @@ def main():
         gs.warning("shear-stress raster contains NULLs; filling with the median")
         tau_arr = np.where(np.isnan(tau_arr), np.nanmedian(tau_arr), tau_arr)
 
-    bed = RasterField.from_arrays(x, y, bed_arr)
-    tau = RasterField.from_arrays(x, y, tau_arr)
     margin = _read_margin_polygon(options["margin"])
+    cfg = ModelConfig(min_thickness=float(options["min_thickness"]))
 
-    cfg = ModelConfig(
-        spacing=float(options["spacing"]),
-        elevation_interval=float(options["interval"]),
-        max_elevation=float(options["max_elevation"]),
-        min_thickness=float(options["min_thickness"]),
-    )
-    gs.message("Running pyICESHEET reconstruction...")
-    surf = IceSheetModel(bed, tau, margin, cfg).solve(
-        progress=lambda n, s, t: gs.percent(min(int(t), int(cfg.max_elevation)),
-                                            int(cfg.max_elevation), 5)
-    )
-    gs.message(f"Reconstruction: {len(surf)} samples, "
-               f"max surface {surf.elevation.max():.0f} m")
+    gs.message("Running pyICESHEET reconstruction (grid eikonal solver)...")
+    # The grid solver expects ascending y; the region arrays are north-first.
+    surf = solve_surface_grid(x, y[::-1], bed_arr[::-1, :], tau_arr[::-1, :],
+                              margin, cfg)
+    gs.message(f"Reconstruction: {surf.iterations} sweeps, "
+               f"max surface {np.nanmax(surf.surface):.0f} m")
 
-    # Grid the sample cloud onto the region and write outputs.
-    XX, YY = np.meshgrid(x, y)
-    def _write(mapname, values):
-        grid = griddata((surf.x, surf.y), values, (XX, YY), method="linear")
+    # Write outputs back in region (north-first) orientation; NaN -> NULL.
+    def _write(mapname, grid_asc):
         out = garray.array()
-        out[...] = grid.astype(np.float64)
+        out[...] = np.asarray(grid_asc[::-1, :], dtype=np.float64)
         out.write(mapname=mapname, overwrite=gs.overwrite())
 
-    _write(options["surface"], surf.elevation)
+    _write(options["surface"], surf.surface)
     if options["thickness"]:
         _write(options["thickness"], surf.thickness)
 

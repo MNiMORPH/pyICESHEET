@@ -8,10 +8,13 @@ margin, the basal shear stress, and the bed, the ice-surface elevation is fully
 determined by the stress balance
 <em>tau_b = rho_i g H |grad S|</em>.
 
-Flowlines are integrated inward from the margin, raising the surface according to
-the perfectly-plastic slope relation until each successive elevation contour is
-reached; where flowlines converge, ice divides form, and where contours pinch,
-domes and saddles separate.
+The surface is solved directly on the computational-region grid as a stationary
+eikonal equation (<em>|grad S| = tau_b / (rho_i g (S - B))</em>), marched inward
+from the margin with the surface increasing. Because the surface is single-valued
+on the grid, ice divides form automatically where fronts from different
+directions meet — there is nothing to track and nothing to clip. The solve is
+fast (fast-sweeping, ~O(N)) and raster-in / raster-out; the working grid is the
+current region, so its resolution is set with <em>g.region</em>.
 
 <h2>NOTES</h2>
 
@@ -23,7 +26,8 @@ separate step, not part of the model. If the shear stress originates as polygons
 rasterize it (<em>v.to.rast</em>) and then smooth it.</li>
 <li>All inputs must share the same projected (metric) coordinate system, and the
 computational region defines the working grid: set it with <em>g.region</em>
-before running. Coarser regions and larger <b>spacing</b> run faster.</li>
+before running. Coarser regions run faster; the region resolution is the solve
+resolution.</li>
 <li>pyICESHEET and its dependencies (NumPy, SciPy, Shapely) must be installed in
 the Python interpreter used by GRASS.</li>
 </ul>
@@ -37,8 +41,7 @@ r.resamp.bspline input=tau_raw output=tau method=bicubic
 
 g.region raster=bed -p
 r.icesheet bed=bed shear_stress=tau margin=ice_margin \
-    surface=ice_surface thickness=ice_thickness \
-    spacing=5000 interval=100 max_elevation=4000
+    surface=ice_surface thickness=ice_thickness
 </pre></div>
 
 <h2>REFERENCES</h2>
