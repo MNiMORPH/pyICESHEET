@@ -30,6 +30,8 @@ dependencies = [
     # The grid solver (the recommended path) rasterizes the margin polygon, so
     # rasterio is required, not optional.
     "rasterio>=1.3",
+    # Declarative run configs (pyicesheet.run / `python -m pyicesheet CONFIG.yml`).
+    "pyyaml>=6.0",
 ]
 
 [project.optional-dependencies]
