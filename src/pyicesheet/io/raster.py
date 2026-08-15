@@ -8,12 +8,16 @@ core does not require them.
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 
 from ..fields import RasterField
 
 __all__ = [
     "read_netcdf_downsampled",
+    "read_netcdf_coarsened",
+    "block_reduce",
     "fill_invalid",
     "grid_transform",
     "write_geotiff",
@@ -41,6 +45,71 @@ def read_netcdf_downsampled(path, var, factor=1, x_name="x", y_name="y",
     if fill_below is not None:
         v = np.where(v <= fill_below, np.nan, v)
     return x, y, v
+
+
+def block_reduce(values, factor, func=np.nanmean):
+    """Area-reduce a 2-D array by an integer factor via block aggregation.
+
+    Each output cell aggregates a ``factor x factor`` block of inputs with
+    ``func`` (default :func:`numpy.nanmean`, so ``NaN`` fill cells are ignored and
+    an all-``NaN`` block yields ``NaN``). Both axes are trimmed to a whole
+    multiple of ``factor``; a partial trailing block is dropped. Unlike strided
+    downsampling (:func:`read_netcdf_downsampled`), this preserves the
+    *area-average* -- a coarse cell is the mean of the fine cells it covers --
+    which is the correct reduction when comparing a coarse reconstruction to fine
+    observations, or when feeding consistently-reduced fields to the solver across
+    resolutions.
+    """
+    if factor < 1:
+        raise ValueError("factor must be >= 1")
+    values = np.asarray(values, dtype=float)
+    if factor == 1:
+        return values
+    ny, nx = values.shape
+    ny, nx = ny // factor * factor, nx // factor * factor
+    blocks = values[:ny, :nx].reshape(ny // factor, factor, nx // factor, factor)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", category=RuntimeWarning)   # all-NaN blocks
+        return func(blocks, axis=(1, 3))
+
+
+def _reduce_coords(c, factor):
+    """Block-mean a 1-D coordinate array to match :func:`block_reduce` centres."""
+    n = len(c) // factor * factor
+    return c[:n].reshape(n // factor, factor).mean(axis=1)
+
+
+def read_netcdf_coarsened(path, var, factor=1, x_name="x", y_name="y",
+                          fill_below=-9990.0):
+    """Read a NetCDF variable and area-average it to a coarser grid.
+
+    Like :func:`read_netcdf_downsampled`, but block-averages ``factor x factor``
+    cells (ignoring values ``<= fill_below``) instead of striding, so the result
+    is the true area-mean at the coarse resolution rather than a point sample.
+    The variable is read in row-strips of ``factor`` rows to keep memory bounded
+    on multi-GB files. Returns ``(x, y, values)`` with block-centre coordinate
+    arrays and a 2-D array shaped ``(len(y), len(x))``.
+    """
+    import netCDF4
+
+    ds = netCDF4.Dataset(path)
+    try:
+        x = np.asarray(ds[x_name][:], dtype=float)
+        y = np.asarray(ds[y_name][:], dtype=float)
+        vobj = ds[var]
+        ny_full, nx_full = vobj.shape
+        ny = ny_full // factor * factor
+        nx = nx_full // factor * factor
+        xr, yr = _reduce_coords(x, factor), _reduce_coords(y, factor)
+        out = np.empty((ny // factor, nx // factor), dtype=float)
+        for j in range(0, ny, factor):
+            strip = np.asarray(vobj[j:j + factor, :nx], dtype=float)
+            if fill_below is not None:
+                strip = np.where(strip <= fill_below, np.nan, strip)
+            out[j // factor, :] = block_reduce(strip, factor)[0]
+    finally:
+        ds.close()
+    return xr, yr, out
 
 
 def fill_invalid(values, method="median"):
