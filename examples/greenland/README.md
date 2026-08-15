@@ -23,9 +23,14 @@ expected to match the real surface exactly.
 ## Running
 
 ```bash
-# pyICESHEET reconstruction
+# pyICESHEET reconstruction (fast grid solver). --save-fields also writes the
+# conditioned bed/tau/observed-surface that the calibration and Fortran-reference
+# scripts consume, so a single run bootstraps the whole example.
 python run_greenland.py --bed /path/to/BedMachineGreenland-v6.nc \
-    --resolution-factor 33 --spacing 40000 --interval 400
+    --resolution-factor 33 --save-fields greenland_fields.npz
+
+# Calibrate the shear stress against the observed surface (scalar + per-class)
+python calibrate_tau.py --fields greenland_fields.npz
 
 # Validate the Fortran binary-grid format on the analytic circular cap first
 python fortran_cap_test.py --icesheet /path/to/icesheet
