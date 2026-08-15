@@ -17,23 +17,25 @@ that couplers need). Full ``bmipy.Bmi`` conformance — every ``get_grid_*`` /
              in-memory pyicesheet.RasterField
     tau:     likewise for basal shear stress
     margin:  path to a polygon vector file, or a shapely geometry
-    output_resolution: grid cell size for get_value rasters (m)
-    ... plus any ModelConfig fields (spacing, elevation_interval, ...)
+    ... plus any GridConfig fields (min_thickness, min_elevation, tol)
+
+The output grid is the input field grid — the grid solver is raster-native, so
+there is no sample-cloud-to-raster resampling step.
 """
 
 from __future__ import annotations
 
 import numpy as np
 
-from .config import FlowlineConfig
+from .config import GridConfig
 from .fields import RasterField
-from .solver import FlowlineModel
+from .grid import GridModel
 
 __all__ = ["IceSheetBMI"]
 
 _OUTPUT_VARS = ("land_ice_surface__elevation", "land_ice__thickness")
 _VAR_TO_ATTR = {
-    "land_ice_surface__elevation": "elevation",
+    "land_ice_surface__elevation": "surface",
     "land_ice__thickness": "thickness",
 }
 _VAR_UNITS = {
@@ -43,14 +45,11 @@ _VAR_UNITS = {
 
 
 class IceSheetBMI:
-    """Equilibrium (single-shot) BMI wrapper around :class:`FlowlineModel`."""
+    """Equilibrium (single-shot) BMI wrapper around :class:`GridModel`."""
 
     def __init__(self):
         self._model = None
         self._surface = None
-        self._grids = {}
-        self._grid_x = None
-        self._grid_y = None
         self._resolution = None
         self._done = False
 
@@ -62,15 +61,14 @@ class IceSheetBMI:
         bed = self._as_field(cfg["bed"])
         tau = self._as_field(cfg["tau"])
         margin = self._as_margin(cfg["margin"])
-        self._resolution = float(cfg.get("output_resolution", cfg.get("spacing", 5000.0)))
 
-        model_cfg = FlowlineConfig(**{
-            k: cfg[k] for k in (
-                "spacing", "elevation_interval", "min_thickness", "min_elevation",
-                "max_elevation", "require_inside", "rtol", "atol",
-            ) if k in cfg
+        model_cfg = GridConfig(**{
+            k: cfg[k] for k in ("min_thickness", "min_elevation", "tol")
+            if k in cfg
         })
-        self._model = FlowlineModel(bed, tau, margin, model_cfg)
+        self._model = GridModel(bed, tau, margin, model_cfg)
+        # The output grid is the input field grid.
+        self._resolution = abs(float(bed.x[1] - bed.x[0]))
         self._done = False
 
     def update(self):
@@ -78,7 +76,6 @@ class IceSheetBMI:
         if self._model is None:
             raise RuntimeError("initialize() must be called before update()")
         self._surface = self._model.solve()
-        self._grids = {}
         self._done = True
 
     def update_until(self, then):
@@ -132,14 +129,13 @@ class IceSheetBMI:
 
     def get_value(self, name):
         """Return the named output as a flattened gridded array."""
-        return self._grid_for(name).ravel()
+        return self._array(name).ravel()
 
     def get_value_ptr(self, name):
-        return self._grid_for(name)
+        return self._array(name)
 
     def get_grid_shape(self, grid=0):
-        self._ensure_grid("land_ice__thickness")
-        return self._grids["land_ice__thickness"].shape
+        return self._array("land_ice__thickness").shape
 
     def get_grid_spacing(self, grid=0):
         return (self._resolution, self._resolution)
@@ -152,19 +148,11 @@ class IceSheetBMI:
 
     # -- internals ------------------------------------------------------- #
 
-    def _grid_for(self, name):
-        self._ensure_grid(name)
-        return self._grids[name]
-
-    def _ensure_grid(self, name):
+    def _array(self, name):
+        """The named output as a 2-D array (the solver's native grid)."""
         if self._surface is None:
             raise RuntimeError("update() must be called before reading values")
-        if name not in self._grids:
-            attr = _VAR_TO_ATTR[name]
-            grid, xc, yc = self._surface.to_grid(self._resolution, value=attr)
-            self._grids[name] = np.asarray(grid, dtype=float)
-            self._grid_x, self._grid_y = xc, yc
-        return self._grids[name]
+        return np.asarray(getattr(self._surface, _VAR_TO_ATTR[name]), dtype=float)
 
     @staticmethod
     def _load_config(config):

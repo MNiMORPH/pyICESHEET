@@ -1,4 +1,8 @@
-"""BMI adapter: equilibrium single-shot lifecycle on the radial case."""
+"""BMI adapter: equilibrium single-shot lifecycle on the radial case.
+
+The BMI wraps the grid solver, so its output is raster-native (the input field
+grid); there is no output-resolution knob.
+"""
 
 import numpy as np
 import pytest
@@ -16,11 +20,7 @@ def _config():
     bed = RasterField(x, y, np.zeros_like(XX))
     tau = RasterField(x, y, np.full_like(XX, 1.0e5))
     margin = Point(0.0, 0.0).buffer(2.0e5, quad_segs=48)
-    return {
-        "bed": bed, "tau": tau, "margin": margin,
-        "spacing": 15000.0, "elevation_interval": 200.0,
-        "max_elevation": 5000.0, "output_resolution": 20000.0,
-    }
+    return {"bed": bed, "tau": tau, "margin": margin, "min_thickness": 1.0}
 
 
 def test_bmi_lifecycle_and_time_is_degenerate():
