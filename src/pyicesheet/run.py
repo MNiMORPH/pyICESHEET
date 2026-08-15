@@ -153,24 +153,27 @@ def _tau_field(spec, bed, resolution):
 
 
 def _margin(spec, resolution):
+    """Return (margin geometry, CRS). CRS is None for an in-memory geometry."""
     from shapely.geometry.base import BaseGeometry
     if isinstance(spec, BaseGeometry):
-        return spec
-    from .io.vector import read_polygon
-    poly = read_polygon(spec["path"])
+        return spec, None
+    from .io.vector import read_polygons
+    gdf = read_polygons(spec["path"])
+    poly, crs = gdf.geometry.iloc[0], gdf.crs
     tol = float(spec.get("simplify", resolution))   # defaults to the grid resolution
-    return poly.simplify(tol) if tol > 0 else poly
+    return (poly.simplify(tol) if tol > 0 else poly), crs
 
 
-def _write_output(surface, spec):
-    """Write a GridSurface/IceSurface to .tif (GeoTIFF) or .npz."""
+def _write_output(surface, spec, crs=None):
+    """Write a GridSurface/IceSurface to .tif (GeoTIFF, with CRS) or .npz."""
     path = spec["path"]
+    crs = spec.get("crs", crs)                    # explicit config override wins
     grid = hasattr(surface, "surface")            # GridSurface vs IceSurface cloud
     if path.endswith((".tif", ".tiff")):
         if not grid:
             raise ValueError("GeoTIFF output requires the grid solver")
         from .io.raster import write_geotiff
-        write_geotiff(path, surface.surface[::-1, :], surface.x, surface.y)
+        write_geotiff(path, surface.surface[::-1, :], surface.x, surface.y, crs=crs)
     elif path.endswith(".npz"):
         elev = surface.surface if grid else surface.elevation
         np.savez(path, x=surface.x, y=surface.y, elevation=elev,
@@ -187,7 +190,7 @@ def run(config):
 
     bed, resolution = _bed_field(inputs["bed_elevation"], cfg.get("grid", {}))
     tau = _tau_field(inputs["basal_shear_stress"], bed, resolution)
-    margin = _margin(inputs["ice_margin"], resolution)
+    margin, crs = _margin(inputs["ice_margin"], resolution)
 
     if name == "grid":
         from .grid import GridModel
@@ -199,5 +202,5 @@ def run(config):
         raise ValueError(f"unknown solver {name!r} (use 'grid' or 'flowline')")
 
     if "output" in cfg:
-        _write_output(surface, cfg["output"])
+        _write_output(surface, cfg["output"], crs)
     return surface

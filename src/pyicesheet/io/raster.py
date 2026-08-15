@@ -146,8 +146,15 @@ def grid_transform(x, y):
 
 
 def write_geotiff(path, grid, x, y, crs=None, nodata=np.nan):
-    """Write a 2-D array to a GeoTIFF. ``grid`` must be top-down (north first)."""
+    """Write a 2-D array to a GeoTIFF. ``grid`` must be top-down (north first).
+
+    ``crs`` may be anything rasterio understands (a pyproj CRS, ``"EPSG:3413"``,
+    WKT, a proj4 string); ``None`` writes an unprojected raster.
+    """
     import rasterio
+    if crs is not None:
+        from rasterio.crs import CRS
+        crs = CRS.from_user_input(crs)
     transform, _, _ = grid_transform(x, y)
     grid = np.asarray(grid, dtype="float32")
     with rasterio.open(

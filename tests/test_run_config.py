@@ -61,6 +61,35 @@ def test_load_config_yaml(tmp_path):
     assert cfg["solver"] == "grid"
 
 
+def test_geotiff_output_carries_crs(tmp_path):
+    """The margin's CRS propagates to the GeoTIFF output (not an unprojected raster)."""
+    gpd = pytest.importorskip("geopandas")
+    rasterio = pytest.importorskip("rasterio")
+    import netCDF4
+    from shapely.geometry import box
+
+    x = np.arange(0.0, 20000.0, 1000.0)
+    y = np.arange(19000.0, -1000.0, -1000.0)            # descending / north-first
+    for nm, val in [("bed", 0.0), ("tau", 1.0e5)]:
+        ds = netCDF4.Dataset(tmp_path / f"{nm}.nc", "w")
+        ds.createDimension("x", len(x)); ds.createDimension("y", len(y))
+        ds.createVariable("x", "f8", ("x",))[:] = x
+        ds.createVariable("y", "f8", ("y",))[:] = y
+        ds.createVariable(nm, "f8", ("y", "x"))[:] = np.full((len(y), len(x)), val)
+        ds.close()
+    gpd.GeoDataFrame({"i": [0]}, geometry=[box(2000, 2000, 18000, 18000)],
+                     crs="EPSG:3413").to_file(tmp_path / "m.shp")
+
+    out = tmp_path / "recon.tif"
+    run({"grid": {"resolution": 2000},
+         "inputs": {"bed_elevation": {"path": str(tmp_path / "bed.nc"), "variable": "bed"},
+                    "basal_shear_stress": {"path": str(tmp_path / "tau.nc"), "variable": "tau"},
+                    "ice_margin": {"path": str(tmp_path / "m.shp")}},
+         "output": {"path": str(out)}})
+    with rasterio.open(out) as ds:
+        assert ds.crs is not None and ds.crs.to_epsg() == 3413
+
+
 def test_tau_from_polygons_orientation(tmp_path):
     """North-value and south-value polygons must land in the right halves.
 
