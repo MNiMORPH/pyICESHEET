@@ -1,0 +1,33 @@
+# pyICESHEET run config for Greenland (grid solver).
+#
+# The declarative equivalent of run_greenland.py. Run it with:
+#     python -m pyicesheet greenland.yml
+#
+# Edit the paths for your machine. None of these datasets are redistributed (see
+# README.md): the BedMachine bed DEM is downloaded separately; the margin and
+# shear-stress vectors come from the ICESHEET repo.
+
+method: grid
+
+inputs:
+  bed:
+    path: /home/awickert/Downloads/BedMachineGreenland-v6.nc
+    var: bed
+    factor: 33            # ~5 km (downsample from the 150 m DEM)
+    reduce: mean          # area-average (stride is faster but biases stats)
+    smooth_sigma: 1.0
+  tau:
+    polygons: /home/awickert/models/icesheet/Greenland_final/shear_stress/qgis/shear_stress.shp
+    attribute: shear_stre
+    smooth_sigma: 1.5
+  margin:
+    path: /home/awickert/models/icesheet/Greenland_final/shear_stress/qgis/outline5.shp
+    simplify: 5000
+
+config:                   # GridConfig fields
+  min_thickness: 1.0
+  min_elevation: 0.0
+  tol: 0.01
+
+output:
+  path: greenland_recon.tif

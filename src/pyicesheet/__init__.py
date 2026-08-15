@@ -19,6 +19,7 @@ from .solver import FlowlineModel
 from .grid import GridSurface, GridModel, solve_surface_grid
 from .tau import tau_from_classes
 from . import calibrate
+from .run import run, load_config
 
 __all__ = [
     "constants",
@@ -38,6 +39,8 @@ __all__ = [
     "solve_surface_grid",
     "tau_from_classes",
     "calibrate",
+    "run",
+    "load_config",
     "__version__",
 ]
 
