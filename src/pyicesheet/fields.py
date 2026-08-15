@@ -60,8 +60,22 @@ class RasterField:
         self.values = values
         self._xmin, self._xmax = float(x[0]), float(x[-1])
         self._ymin, self._ymax = float(y[0]), float(y[-1])
-        # RectBivariateSpline wants z[i, j] = f(x[i], y[j]) -> transpose.
-        self._spline = RectBivariateSpline(x, y, values.T, kx=degree, ky=degree)
+        self._degree = degree
+        self._spline_cache = None
+
+    @property
+    def _spline(self):
+        """Bicubic spline, built lazily on first sampling.
+
+        The flowline solver samples/differentiates the field so it needs this; the
+        grid solver reads ``values`` directly and never triggers it, so it pays no
+        spline-fitting cost (which matters on multi-million-cell grids).
+        """
+        if self._spline_cache is None:
+            # RectBivariateSpline wants z[i, j] = f(x[i], y[j]) -> transpose.
+            self._spline_cache = RectBivariateSpline(
+                self.x, self.y, self.values.T, kx=self._degree, ky=self._degree)
+        return self._spline_cache
 
     @classmethod
     def from_arrays(cls, x, y, values, degree: int = 3):
