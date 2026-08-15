@@ -65,7 +65,19 @@ solver assumes it is handed smooth, sampleable fields.
 ```bash
 git clone https://github.com/MNiMORPH/pyICESHEET.git
 cd pyICESHEET
-pip install -e ".[gis,bmi,test]"
+pip install -e ".[gis,fast,bmi,test]"
+```
+
+The optional extras are `gis` (read/write geospatial files), `fast` (the numba
+JIT fast-sweeping path for the grid solver — recommended), `bmi` (the CSDMS
+adapter), `examples` (run the bundled Greenland example), and `test`. The core
+install already includes `rasterio`, which the grid solver requires. A conda
+environment with everything is also provided:
+
+```bash
+conda env create -f environment.yml
+conda activate pyicesheet
+pip install -e . --no-deps
 ```
 
 ## License
