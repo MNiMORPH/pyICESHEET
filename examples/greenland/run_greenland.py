@@ -1,4 +1,4 @@
-"""Reconstruct the Greenland ice sheet with pyICESHEET.
+"""Reconstruct the Greenland ice sheet with pyICESHEET (fast grid solver).
 
 Inputs (see README.md for provenance):
   * bed topography   : BedMachineGreenland-v6.nc  (NSIDC; EPSG:3413, 150 m)
@@ -8,12 +8,19 @@ Inputs (see README.md for provenance):
 All three are in the same NSIDC polar-stereographic CRS (EPSG:3413), so no
 reprojection is needed — coordinates are metres throughout.
 
+This uses the Eulerian grid (eikonal) solver (Design Note 05): it solves the
+perfectly-plastic stress balance directly on the raster, forms ice divides
+automatically where fronts meet, and reconstructs Greenland in ~1 s — ~300x
+faster than the flowline solver, closer to the observed surface, and the same
+raster-in/raster-out path the GRASS addon targets.
+
 The shear-stress polygons are rasterized and then *smoothed* (a Gaussian filter):
 smoothing is a deliberate upstream operator, kept out of the solver, because the
-flowline integrator differentiates the field.
+solver assumes it is handed a smooth, sampleable field.
 
 Usage:
-    python run_greenland.py [--bed PATH] [--resolution-factor N] [--spacing M]
+    python run_greenland.py [--bed PATH] [--resolution-factor N]
+    python run_greenland.py --save-fields greenland_fields.npz   # for calibrate/Fortran
 """
 
 from __future__ import annotations
@@ -24,7 +31,8 @@ import time
 import numpy as np
 from scipy.ndimage import gaussian_filter
 
-from pyicesheet import RasterField, IceSheetModel, ModelConfig
+from pyicesheet import ModelConfig
+from pyicesheet.grid import solve_surface_grid
 from pyicesheet.io.raster import read_netcdf_downsampled, fill_invalid
 from pyicesheet.io.vector import read_polygon, read_polygons, rasterize_polygons
 
@@ -33,9 +41,18 @@ SS_DIR = "/home/awickert/models/icesheet/Greenland_final/shear_stress/qgis"
 
 
 def build_fields(bed_path, factor, tau_sigma=1.5, bed_sigma=1.0):
-    """Load bed + shear stress onto a common grid; smooth (upstream operator)."""
+    """Load bed, observed surface, and shear stress onto a common grid.
+
+    Returns ``(xb, yb, bed, tau, obs)`` in the native BedMachine orientation
+    (``xb`` ascending, ``yb`` descending — so row 0 is north). Smoothing of tau
+    and bed is applied here as an explicit upstream operator; the observed surface
+    is passed through unsmoothed (it is only a comparison / calibration
+    reference). ``main`` feeds the ascending-y flip of these to the grid solver.
+    """
     xb, yb, bed = read_netcdf_downsampled(bed_path, "bed", factor=factor)
     bed = fill_invalid(bed, method="nearest")
+    _, _, obs = read_netcdf_downsampled(bed_path, "surface", factor=factor)
+    obs = fill_invalid(obs, method="nearest")
 
     ss = read_polygons(f"{SS_DIR}/shear_stress.shp")
     tau = rasterize_polygons(ss.geometry, ss["shear_stre"], xb, yb, fill=np.nan)
@@ -43,10 +60,7 @@ def build_fields(bed_path, factor, tau_sigma=1.5, bed_sigma=1.0):
 
     tau = gaussian_filter(tau, sigma=tau_sigma)
     bed = gaussian_filter(bed, sigma=bed_sigma)
-
-    bed_f = RasterField.from_arrays(xb, yb, bed)
-    tau_f = RasterField.from_arrays(xb, yb, tau)
-    return bed_f, tau_f, (xb, yb)
+    return xb, yb, bed, tau, obs
 
 
 def main():
@@ -54,34 +68,51 @@ def main():
     ap.add_argument("--bed", default=DEFAULT_BED)
     ap.add_argument("--resolution-factor", type=int, default=33,
                     help="downsample factor from the 150 m bed (33 ~ 5 km)")
-    ap.add_argument("--spacing", type=float, default=15000.0)
-    ap.add_argument("--interval", type=float, default=200.0)
     ap.add_argument("--simplify", type=float, default=None,
-                    help="margin simplification tolerance [m]; default spacing/2. "
-                         "Greenland's mapped margin has ~35k fjord-scale vertices, "
-                         "far finer than a coarse reconstruction needs.")
+                    help="margin simplification tolerance [m]; default one grid "
+                         "cell. Greenland's mapped margin has ~35k fjord-scale "
+                         "vertices, far finer than a coarse grid resolves.")
+    ap.add_argument("--min-thickness", type=float, default=1.0)
+    ap.add_argument("--tau-sigma", type=float, default=1.5)
+    ap.add_argument("--bed-sigma", type=float, default=1.0)
     ap.add_argument("--out", default="greenland_recon.npz")
+    ap.add_argument("--save-fields", default=None,
+                    help="also write the conditioned fields (xb, yb, bed, tau, "
+                         "surf_obs) here, for calibrate_tau.py and "
+                         "make_fortran_reference.py")
     args = ap.parse_args()
 
-    bed_f, tau_f, _ = build_fields(args.bed, args.resolution_factor)
+    xb, yb, bed, tau, obs = build_fields(
+        args.bed, args.resolution_factor, args.tau_sigma, args.bed_sigma)
+    dx = abs(xb[1] - xb[0])
+
+    if args.save_fields:
+        # Native north-first orientation (yb descending), as the consumers expect.
+        np.savez(args.save_fields, xb=xb, yb=yb, bed=bed, tau=tau, surf_obs=obs)
+        print(f"wrote {args.save_fields} (conditioned fields for "
+              f"calibration / Fortran reference)")
+
     margin = read_polygon(f"{SS_DIR}/outline5.shp")
-    tol = args.simplify if args.simplify is not None else args.spacing / 2.0
+    tol = args.simplify if args.simplify is not None else dx
     if tol > 0:
         v0 = len(margin.exterior.coords)
         margin = margin.simplify(tol)
         print(f"margin simplified: {v0} -> {len(margin.exterior.coords)} vertices "
               f"(tol {tol:.0f} m)")
 
-    cfg = ModelConfig(spacing=args.spacing, elevation_interval=args.interval,
-                      max_elevation=4000.0, min_thickness=1.0)
-    model = IceSheetModel(bed_f, tau_f, margin, cfg)
+    # The grid solver wants ascending y; flip the native north-first arrays.
+    y = yb[::-1]
+    bed_a = bed[::-1, :]
+    tau_a = tau[::-1, :]
 
+    cfg = ModelConfig(min_thickness=args.min_thickness, min_elevation=0.0)
     t0 = time.time()
-    surf = model.solve(progress=True)
-    print(f"solve: {time.time() - t0:.1f} s, {len(surf)} samples, "
-          f"max surface {surf.elevation.max():.0f} m")
+    surf = solve_surface_grid(xb, y, bed_a, tau_a, margin, cfg)
+    print(f"solve: {time.time() - t0:.2f} s ({surf.iterations} sweeps), "
+          f"grid {bed_a.shape} at {int(dx)} m, "
+          f"max surface {np.nanmax(surf.surface):.0f} m")
 
-    np.savez(args.out, x=surf.x, y=surf.y, elevation=surf.elevation,
+    np.savez(args.out, x=surf.x, y=surf.y, elevation=surf.surface,
              thickness=surf.thickness, bed=surf.bed)
     print(f"wrote {args.out}")
 
