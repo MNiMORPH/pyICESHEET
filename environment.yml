@@ -1,12 +1,16 @@
 # Conda environment for pyICESHEET development.
 #   conda env create -f environment.yml
 #   conda activate pyicesheet
-#   pip install -e ".[gis,bmi,test]"
+#   pip install -e . --no-deps   # all deps come from conda above; keeps the env pure
 name: pyicesheet
 channels:
   - conda-forge
 dependencies:
-  - python>=3.10
+  # Pin a stable interpreter. Left unpinned, a clean conda-forge solve lands on
+  # the experimental free-threaded build (python 3.14 cp314t, GIL disabled),
+  # which numba's fast path and netCDF4 do not properly support. 3.12 is the
+  # validated version.
+  - python=3.12
   - "numpy>=1.23,<2.5"   # numba (fast grid solver) currently needs numpy <= 2.4
   - scipy>=1.9
   - shapely>=2.0
